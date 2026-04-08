@@ -1,0 +1,19 @@
+# Secrets and local env files
+.env
+.env.*
+!.env.example
+
+# Runtime data
+data/
+logs/
+
+# Local caches and venvs
+.venv/
+.uv-cache/
+.ruff_cache/
+.pytest_cache/
+__pycache__/
+
+# VCS and editor folders
+.git/
+.claude/

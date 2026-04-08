@@ -1,0 +1,349 @@
+sources:
+  rss:
+    - name: "Little Day Out"
+      url: "https://www.littledayout.com/feed/"
+      fetch_full_article: true
+    - name: "Singapore Motherhood"
+      url: "https://singaporemotherhood.com/feed/"
+      fetch_full_article: true
+    - name: "Sunny City Kids"
+      url: "https://www.sunnycitykids.com/feed/"
+      fetch_full_article: true
+    - name: "BYKidO Events"
+      url: "https://www.bykido.com/blogs/events.atom"
+      fetch_full_article: true
+    - name: "The Smart Local"
+      url: "https://thesmartlocal.com/feed/"
+      fetch_full_article: true
+    # Playtime SG feed is empty — using HTML scraper instead (see html section)
+    - name: "Busy Kidd"
+      url: "https://busykidd.com/feed/"
+      fetch_full_article: true
+    - name: "The New Age Parents"
+      url: "https://thenewageparents.com/feed/"
+      fetch_full_article: true
+    - name: "Secret Singapore"
+      url: "https://secretsingapore.co/feed/"
+      fetch_full_article: true
+    - name: "Art Journey SG"
+      url: "https://artjourney.sg/feed/"
+      fetch_full_article: true
+    - name: "Esplanade"
+      url: "https://www.esplanade.com/feed/"
+      fetch_full_article: true
+    - name: "KidsFest SG"
+      url: "https://www.kidsfest.com.sg/feed/"
+      fetch_full_article: true
+    - name: "Cicada Tree Eco-Place"
+      url: "https://cicadatree.org.sg/category/events/feed/"
+      fetch_full_article: true
+    - name: "Kamal Arts"
+      url: "https://kamal.sg/feed/"
+      fetch_full_article: true
+    - name: "Objectifs Junior"
+      url: "https://www.objectifs.com.sg/category/programmes/feed/"
+      fetch_full_article: true
+
+  html:
+    - name: "Children's Museum SG"
+      url: "https://www.heritage.sg/childrensmuseum/whatson/activities"
+      fetch_full_article: true
+      selectors:
+        items: ".card"
+        title: ".card__title h2"
+        url: ".card__title"
+        description: ".card__text"
+
+    - name: "Playtime SG"
+      url: "https://playtime.sg/cat/events/"
+      fetch_full_article: true
+      selectors:
+        items: ".brk--item"
+        title: ".brk--name"
+        url: "a"
+        description: ".brk--content"
+
+    - name: "Singapore Art Museum"
+      url: "https://www.singaporeartmuseum.sg/Art-Events"
+      fetch_full_article: true
+      selectors:
+        items: ".exhibition"
+        title: ".exhibition__title"
+        url: "a.exhibition"
+        description: ".exhibition__info"
+
+  # JS-rendered pages or pages with unstable markup.
+  # If a source stops returning items, tune selectors below.
+  playwright:
+    - name: "BYKidO Events (JS)"
+      url: "https://www.bykido.com/blogs/events"
+      wait_seconds: 5.0
+      selectors:
+        items: "article, .article-card, .blog-post, .card"
+        title: "h2, h3, .article-card__title, .card__heading"
+        url: "a[href]"
+        description: "p, .article-card__excerpt, .rte"
+
+    - name: "Eventbrite Singapore (Family)"
+      url: "https://www.eventbrite.sg/d/singapore--singapore/family-and-education--events/"
+      wait_seconds: 6.0
+      selectors:
+        items: "article, [data-testid='event-card'], .discover-search-desktop-card"
+        title: "h3, h2, [data-testid='event-card__title'], [class*='event-card__formatted-name']"
+        url: "a[href*='/e/'], a[href*='eventbrite']"
+        description: "p, [class*='event-card__description'], [class*='event-card__clamp-line']"
+
+    - name: "Klook Singapore Activities"
+      url: "https://www.klook.com/en-SG/singapore-tours-activity/"
+      wait_seconds: 7.0
+      selectors:
+        items: "article, [class*='activity-card'], [class*='card'], li[class*='card']"
+        title: "h2, h3, [class*='card-title'], [class*='activity-title']"
+        url: "a[href*='/activity/'], a[href*='klook.com']"
+        description: "p, [class*='card-desc'], [class*='activity-desc']"
+
+    - name: "BookMyShow Singapore"
+      url: "https://sg.bookmyshow.com/explore/events-singapore"
+      wait_seconds: 7.0
+      selectors:
+        items: "article, [class*='event-card'], [class*='card'], li[class*='event']"
+        title: "h2, h3, [class*='card-title'], [class*='event-name']"
+        url: "a[href*='/events/'], a[href*='bookmyshow']"
+        description: "p, [class*='card-info'], [class*='event-info']"
+
+    - name: "OnePA Events"
+      url: "https://www.onepa.gov.sg/events"
+      wait_seconds: 6.0
+      selectors:
+        items: "article, .event-card, .course-card, .card"
+        title: "h2, h3, .event-title, .card-title"
+        url: "a[href]"
+        description: "p, .event-description, .card-text"
+
+    - name: "NLB What's On"
+      url: "https://www.nlb.gov.sg/main/whats-on"
+      wait_seconds: 5.0
+      selectors:
+        items: "article, .event-card, .listing-item, .card"
+        title: "h2, h3, .title, .event-title"
+        url: "a[href]"
+        description: "p, .summary, .description"
+
+    - name: "Science Centre Singapore What's On"
+      url: "https://www.science.edu.sg/whats-on"
+      wait_seconds: 5.0
+      selectors:
+        items: "article, .event-card, .card, .listing-item"
+        title: "h2, h3, .title, .card-title"
+        url: "a[href]"
+        description: "p, .description, .card-text"
+
+    - name: "The Artground Programmes"
+      url: "https://theartground.com.sg/programmes/"
+      wait_seconds: 5.0
+      selectors:
+        items: "article, .event, .programme, .card"
+        title: "h2, h3, .title, .card-title"
+        url: "a[href]"
+        description: "p, .description, .entry-summary"
+
+    - name: "Singapore Botanic Gardens What's On"
+      url: "https://www.nparks.gov.sg/sbg/whats-happening/calendar-of-events"
+      wait_seconds: 5.0
+      selectors:
+        items: "article, .event, .card, .listing-item"
+        title: "h2, h3, .title, .card-title"
+        url: "a[href]"
+        description: "p, .description, .summary"
+
+    - name: "HortPark Activities"
+      url: "https://www.nparks.gov.sg/visit/parks/hortpark/activities"
+      wait_seconds: 5.0
+      selectors:
+        items: "article, .event, .card, .listing-item, li"
+        title: "h2, h3, h4, .title"
+        url: "a[href]"
+        description: "p, .description, .summary"
+
+    # --- Major cultural institutions (from research report) ---
+
+    - name: "National Gallery Singapore"
+      url: "https://www.nationalgallery.sg/sg/en/whats-on.html"
+      wait_seconds: 6.0
+      selectors:
+        items: ".event-card, .card, .listing-item, .programme-item, article"
+        title: "h2, h3, .title, .card-title"
+        url: "a[href]"
+        description: "p, .description, .summary, .date"
+
+    # ArtScience Museum — marinabaysands.com blocks scrapers (HTTP2 error); covered via Klook/Eventbrite
+    # LKCNHM — /programmes redirects to corporate page; public events listed on SISTIC (already covered)
+
+    # NHB museums — events at nhb.gov.sg/acm/whats-on/overview (confirmed working)
+    - name: "Asian Civilisations Museum"
+      url: "https://www.nhb.gov.sg/acm/whats-on/overview?category=Exhibitions%2cLectures%2cProgrammes%2cGuided+Tours&time=Today%2cUpcoming"
+      wait_seconds: 7.0
+      selectors:
+        items: "[class*='p-listing__listing'], [class*='listing-item'], [class*='event-item']"
+        title: "h2, h3, h4, [class*=title], [class*=heading]"
+        url: "a[href]"
+        description: "p, [class*=date], [class*=type], [class*=description]"
+
+    # Peranakan, Indian Heritage, Malay Heritage — NHB URL pattern not found; these orgs
+    # publish events through NHB's central site which requires a different slug per museum.
+    # Temporarily disabled until correct URLs are confirmed.
+    # - name: "Peranakan Museum"   # try: nhb.gov.sg/peranakan-museum/whats-on/overview
+    # - name: "Indian Heritage"    # try: nhb.gov.sg/ihc/whats-on/overview
+    # - name: "Malay Heritage"     # try: malayheritage.gov.sg (all /en/* URLs 404)
+
+    - name: "Chinatown Heritage Centre"
+      url: "https://www.chinatownheritagecentre.com.sg"
+      wait_seconds: 6.0
+      selectors:
+        items: ".gallery-item-wrapper, .wixui-rich-text, article"
+        title: "h2, h3, .font_0, .font_7"
+        url: "a[href]"
+        description: "p, .font_8"
+
+    # --- Community arts organisations (from OH! Open House research report) ---
+
+    # OH! Open House — ohopenhouse.org times out consistently (slow Squarespace); use their
+    # Mailchimp newsletter instead (added as manual posts when newsletters arrive)
+
+    - name: "ArtsWok Collaborative"
+      url: "https://www.artswok.org/programmes"
+      wait_seconds: 6.0
+      selectors:
+        items: "div.fusion-layout-column"
+        title: "h3, h4, .fusion-title-heading"
+        url: "a[href]"
+        description: "p, .fusion-text"
+
+    - name: "Drama Box"
+      url: "https://dramabox.org/eng/productions.html"
+      wait_seconds: 3.0
+      selectors:
+        items: "div.prd"
+        title: "h3 a"
+        url: "h3 a"
+        description: ".prdtxt, .caldate, .prdpublic"
+
+    - name: "Superhero Me"
+      url: "https://superherome.sg/projects"
+      wait_seconds: 7.0
+      selectors:
+        items: "div.project-card"
+        title: "a, h2, h3"
+        url: "a[href]"
+        description: "p, span, .description"
+
+    - name: "My Community Heritage Tours"
+      url: "https://www.mycommunity.org.sg/community-heritage-tours"
+      wait_seconds: 5.0
+      selectors:
+        items: ".tile-content, .tile"
+        title: ".tile-text h2, .tile-text h3, .tile-text"
+        url: "a[href]"
+        description: ".tile-description, p"
+
+    # Museum of Food — Wix site, times out consistently; workshops bookable via Klook (already covered)
+
+    - name: "Let's Go Tour Singapore"
+      url: "https://letsgotoursingapore.com/tours"
+      wait_seconds: 5.0
+      selectors:
+        items: ".et_pb_with_border.et_pb_blurb, .et_pb_blurb"
+        title: ".et_pb_module_header, h4, h3"
+        url: "a[href]"
+        description: ".et_pb_blurb_description, .et_pb_text_inner"
+
+    - name: "Paper Monkey Theatre"
+      url: "https://www.papermonkey.com.sg/shows"
+      wait_seconds: 5.0
+      selectors:
+        items: "article, .show, .event, .card, .listing-item"
+        title: "h2, h3, .title, .card-title, .show-title"
+        url: "a[href]"
+        description: "p, .description, .summary"
+
+    - name: "Cake Theatrical Productions"
+      url: "https://caketheatre.co"
+      wait_seconds: 6.0
+      selectors:
+        items: "div.grid-item"
+        title: "div.portfolio-title, h2, h3"
+        url: "a[href]"
+        description: "div.portfolio-text, p"
+
+    - name: "Cicada Tree Eco-Place"
+      url: "https://www.cicadatree.org.sg/events"
+      wait_seconds: 5.0
+      selectors:
+        items: "article, .event, .card, .walk, .listing-item"
+        title: "h2, h3, .title, .card-title, .event-title"
+        url: "a[href]"
+        description: "p, .description, .summary"
+
+    - name: "Cookery Magic"
+      url: "https://www.cookerymagic.com/book-a-class/"
+      wait_seconds: 5.0
+      selectors:
+        items: "article, .class, .event, .card, .listing-item, li[class*='class']"
+        title: "h2, h3, h4, .title, .card-title, .class-title"
+        url: "a[href]"
+        description: "p, .description, .summary"
+
+    # Thow Kwang — Wix site, times out consistently; workshops bookable via Klook (already covered)
+
+    - name: "Archifest"
+      url: "https://www.archifest.sg"
+      wait_seconds: 5.0
+      selectors:
+        items: "article, .event, .card, .programme, .listing-item"
+        title: "h2, h3, .title, .card-title, .programme-title"
+        url: "a[href]"
+        description: "p, .description, .summary"
+
+    # Objectifs RSS added above; playwright kept as fallback for workshop-specific posts
+    - name: "Objectifs Workshops"
+      url: "https://www.objectifs.com.sg/category/workshops/"
+      wait_seconds: 5.0
+      selectors:
+        items: "article.elementor-post"
+        title: "h3.elementor-post__title > a, h2.elementor-post__title > a"
+        url: "h3.elementor-post__title > a, h2.elementor-post__title > a"
+        description: "div.elementor-post__excerpt > p"
+
+  nparks: {}  # uses built-in AJAX scraper, no config needed
+
+  telegram:
+    - channel_username: "littledayout"
+    - channel_username: "https://t.me/SGParenthings"
+    - channel_username: "https://t.me/bykidosg"
+    - channel_username: "https://t.me/NParksBuzz"
+    - channel_username: "https://t.me/sgweekend"
+    - channel_username: "https://t.me/sgstudentpromos"
+    - channel_username: "https://t.me/marineparadeeastcoast"
+    - channel_username: "https://t.me/taisengpayalebar"
+
+  eventbrite:
+    org_ids: []  # add real org IDs here when found
+
+  meetup:
+    keywords:
+      - "kids activities singapore"
+      - "family activities singapore"
+      - "parent child workshops singapore"
+      - "kids art class singapore"
+      - "science workshop kids singapore"
+
+  # Instagram Business Discovery sources (requires Graph API credentials in .env).
+  instagram:
+    profiles:
+      - "https://www.instagram.com/theartground"
+      - "https://www.instagram.com/littleartists_sg"
+      - "https://www.instagram.com/kilioart"
+      - "https://www.instagram.com/artjourneysg"
+      - "https://www.instagram.com/weart_sg"
+      - "https://www.instagram.com/abrakadoodle.artstudio.sg"
+      - "https://www.instagram.com/artifystudio"

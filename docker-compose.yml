@@ -1,0 +1,13 @@
+version: "3.9"
+
+services:
+  sgkids:
+    build: .
+    image: sgkids:latest
+    container_name: sgkids
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    command: ["sh", "-c", "cron && tail -f /app/logs/cron.log"]

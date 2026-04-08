@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.sgkids.process</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-c</string>
+        <string>cd /Users/taisiiakonstantinova/Dev/SingaporeForKids &amp;&amp; /Users/taisiiakonstantinova/.local/bin/uv run python -m sgkids.jobs.process</string>
+    </array>
+
+    <!-- Every 3 hours, offset +30min vs scrape by scheduling separately -->
+    <key>StartInterval</key>
+    <integer>10800</integer>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>/Users/taisiiakonstantinova/Dev/SingaporeForKids/logs/process.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/taisiiakonstantinova/Dev/SingaporeForKids/logs/process.log</string>
+</dict>
+</plist>

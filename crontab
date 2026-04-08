@@ -1,0 +1,17 @@
+# Singapore for Kids — automated pipeline
+# All times UTC (SGT = UTC+8)
+# /etc/cron.d format: minute hour day month weekday user command
+
+PATH=/root/.local/bin:/usr/local/bin:/usr/bin:/bin
+
+# Scrape every 6h (01:00, 07:00, 13:00, 19:00 UTC = 09:00, 15:00, 21:00, 03:00 SGT)
+0 1,7,13,19 * * *  root  cd /app && uv run python -m sgkids.jobs.scrape >> /app/logs/scrape.log 2>&1
+
+# Process +30min after scrape
+30 1,7,13,19 * * *  root  cd /app && uv run python -m sgkids.jobs.process >> /app/logs/process.log 2>&1
+
+# Publish to Telegram every 2h (evenly spread; daily cap still applies)
+0 */2 * * *  root  cd /app && uv run python -m sgkids.jobs.publish_telegram >> /app/logs/telegram.log 2>&1
+
+# Publish Substack digest — Monday and Friday 09:00 SGT (01:00 UTC)
+0 1 * * 1,5  root  cd /app && uv run python -m sgkids.jobs.publish_substack >> /app/logs/substack.log 2>&1

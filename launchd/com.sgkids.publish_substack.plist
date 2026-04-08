@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.sgkids.publish_substack</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-c</string>
+        <string>cd /Users/taisiiakonstantinova/Dev/SingaporeForKids &amp;&amp; /Users/taisiiakonstantinova/.local/bin/uv run python -m sgkids.jobs.publish_substack</string>
+    </array>
+
+    <!-- Monday 09:00 SGT = 01:00 UTC -->
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Weekday</key>
+        <integer>1</integer>
+        <key>Hour</key>
+        <integer>9</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+
+    <key>RunAtLoad</key>
+    <false/>
+
+    <key>StandardOutPath</key>
+    <string>/Users/taisiiakonstantinova/Dev/SingaporeForKids/logs/substack.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/taisiiakonstantinova/Dev/SingaporeForKids/logs/substack.log</string>
+</dict>
+</plist>

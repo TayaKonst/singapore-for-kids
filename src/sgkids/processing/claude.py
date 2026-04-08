@@ -1,0 +1,274 @@
+import logging
+import json
+import os
+import re
+import subprocess
+from datetime import date, datetime, timezone
+from tenacity import retry, stop_after_attempt, wait_exponential
+from sgkids.models import ProcessedItem
+
+logger = logging.getLogger(__name__)
+
+SINGLE_ITEM_PROMPT = """You are a content writer for a Singapore family activities Telegram channel. Your readers are expat families with children aged 4–12 looking for quality things to do.
+
+Write a Telegram post in this exact format:
+
+*[Rewritten event title — short, punchy, and clear]*
+
+[2–3 sentences: what the event is, what the experience is like, and key practical details (date, time, location, age range, price) woven in naturally. Only use facts from the source.]
+
+*Why is it worth attending?*
+[1–3 sentences. If the source mentions specific named performers, artists, or instructors AND you have reliable knowledge about them: describe who they are and what they're known for. If it's an exhibition or venue-based event, describe what makes this venue or concept special. Stick to facts — do not guess or invent.]
+
+*Who will be interested?*
+[1–2 sentences describing who this is best suited for — age group, interests, type of family outing.]
+
+[Source Name]({url})
+
+Rules:
+- Rewrite the title creatively — make it punchy. Wrap in single asterisks for bold.
+- Warm, friendly, trusted-curator tone — like tipping off a friend about a hidden gem.
+- Heavy rewrite: reimagine the content, do not copy sentences from the source.
+- No emojis. No hashtags. No transport or parking information.
+- Do NOT invent any facts — only use information from the source.
+- The subheadings "Why is it worth attending?" and "Who will be interested?" must always appear, wrapped in single asterisks.
+- For the link: use [Source Name]({url}) where Source Name is the name of the source (e.g. "Esplanade", "NParks", "Little Day Out"). Always include this link on its own line at the end.
+
+After writing the post, rate this event 1–10 for cultural and artistic value for children. Judge by content, not venue — a small theatre company can score higher than a big venue with a commercial show.
+
+Scoring guide:
+- 9–10: Live performance (theatre, music, dance) featuring a culturally significant or internationally recognised artist, ensemble, or company. Ballet by a professional company. Genuinely rare or once-in-a-season experience.
+- 7–8: Live performance by a promising or locally respected artist. Book reading or literary event with a notable author. Exhibition with strong artistic or cultural merit that invites genuine engagement.
+- 5–6: Workshop where children create art themselves (painting, sculpture, printmaking, craft with artistic intent). Educational exhibition. Performance by emerging or student artists.
+- 3–4: Board game meetup, recreational class, general science or cooking workshop. Recurring drop-in activity.
+- 1–2: Mall-based event, commercial IP show (Disney, cartoon characters), play area promotion, food event, or anything primarily promotional in nature. Generic listicle or evergreen guide.
+
+Return your response as JSON ONLY, no other text:
+{{
+  "adapted_text": "your full Telegram post here",
+  "quality_score": 8
+}}
+
+Source content:
+Title: {title}
+Body: {body}
+Source URL: {url}
+Source name: {source_name}"""
+
+DIGEST_PROMPT = """You are the editor of "Singapore for Kids", a newsletter for expat families in Singapore.
+
+Today is {today}. Write a short, warm newsletter (3–5 minute read) with this exact structure:
+
+**Editor's Note**
+[2–3 warm, personal sentences. Reference the season, something happening in Singapore this week, or a mood that will resonate with parents. Friendly, like writing to a reader you know. Do not mention specific events here.]
+
+**Featured Event**
+[Pick the single most interesting event from the items below. Write 3–5 compelling sentences: what it is, why it is special, when and where. Include postal address if available in the source. End with a link to the official event page: [Event Name](URL).]
+
+**Coming Up Soon**
+[List 4–6 upcoming events as short entries. Each entry: bold event name, 1–2 sentence description, date/location if available, link. Format:
+
+*[Event Name](URL)*
+[Brief description. Date/location if known.]
+
+]
+
+Guidelines:
+- Warm, personal tone — more intimate than a Telegram post; like a letter from a trusted friend
+- No emojis, no hashtags
+- Do NOT invent any facts — only use information from the provided items
+- Include postal addresses where available; do not include Google Maps links
+- Link to official event pages, not aggregator/source article URLs
+- Curate for quality — pick the best items; do not list everything
+
+Items to select from:
+{items}
+
+Write the newsletter now:"""
+
+
+RELEVANCE_PROMPT = """You are filtering content for a Singapore family activities Telegram channel aimed at expat parents.
+
+Today's date is {today}.
+
+Reply with only YES or NO.
+
+Answer YES only if ALL of the following are true:
+1. The content is about a specific event, activity, show, workshop, exhibition, new venue, or programme in Singapore — NOT a generic "best of" guide, evergreen listicle, school/academic article, or standalone restaurant review.
+2. The content has a clear Singapore connection — reject generic parenting advice applicable anywhere.
+3. The event or activity has NOT already passed — if specific dates are mentioned and they are all before {today}, answer NO.
+4. The content is NOT about: PSLE, tuition, school admissions, exam preparation, or academic topics.
+
+If no dates are mentioned, assume the content is current and answer YES.
+
+Title: {title}
+Body: {body}"""
+
+
+RANK_TELEGRAM_PROMPT = """You are ranking candidate Telegram posts for a Singapore family activities channel targeting expat parents.
+
+Today's date is {today}.
+Last published source: {last_sent_source}
+
+Select the {max_items} most relevant items for immediate publication. The editorial goal is culturally rewarding events that develop thoughtful, cultured children. Rank by:
+1. Event type (highest to lowest): live performance by a known cultural artist or company → live performance by emerging artists → book readings / literary events → ballet → exhibitions with artistic merit → workshops where children make art themselves → board game meetups → recreational drop-in activities
+2. Artist/performer distinction: if performers are named and culturally significant, rank higher — a lesser-known venue with a remarkable artist beats a prestigious venue with a generic programme
+3. Time relevance: events happening soon rank higher; avoid stale or far-future items
+4. Source diversity: if an item from a different source is roughly comparable in quality, prefer it over another item from "{last_sent_source}" — but do NOT sacrifice quality for diversity.
+
+Return ONLY a JSON array of item IDs in best-first order, for example:
+[12, 5, 9]
+
+Candidates:
+{items}
+"""
+
+TRANSLATE_TELEGRAM_TO_RU_PROMPT = """You are translating a Telegram channel post from English to Russian.
+
+Requirements:
+- Keep all factual details exactly accurate (dates, places, names, prices)
+- Keep the same overall structure and line breaks
+- Keep all Markdown links valid in the form [text](url)
+- Translate link text to Russian, but do not change URLs
+- Keep Telegram group/channel names in their original language — do NOT translate or transliterate them
+- No hashtags, no emojis, no extra commentary
+
+Post to translate:
+{text}
+
+Return only the translated post."""
+
+
+def is_relevant(title: str, body: str) -> bool:
+    today = date.today().isoformat()
+    prompt = RELEVANCE_PROMPT.format(today=today, title=title or "", body=body[:500])
+    try:
+        result = _call_claude(prompt)
+        return result.strip().upper().startswith("YES")
+    except Exception as e:
+        logger.warning(f"Relevance check failed, defaulting to False: {e}")
+        return False
+
+
+def _call_claude(prompt: str) -> str:
+    """Call the Claude Code CLI in non-interactive mode."""
+    env = os.environ.copy()
+    env.pop("CLAUDECODE", None)  # allow nested invocation when called from Claude Code session
+    result = subprocess.run(
+        ["claude", "--print", prompt],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env=env,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"claude CLI error (exit {result.returncode}): {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=4, max=60))
+def adapt_item(source_name: str, title: str, body: str, url: str) -> tuple[str, int]:
+    """Return (adapted_text, quality_score)."""
+    prompt = SINGLE_ITEM_PROMPT.format(
+        title=title or "(no title)",
+        body=body[:2000],
+        url=url or "(no URL)",
+        source_name=source_name or "Source",
+    )
+    raw = _call_claude(prompt)
+    try:
+        data = json.loads(raw)
+        adapted = str(data["adapted_text"]).replace('\\n', '\n')
+        return adapted, int(data["quality_score"])
+    except Exception:
+        match = re.search(r'"adapted_text"\s*:\s*"([\s\S]+?)"\s*,\s*"quality_score"\s*:\s*(\d+)', raw)
+        if match:
+            adapted = match.group(1).replace('\\"', '"').replace('\\n', '\n')
+            return adapted, int(match.group(2))
+        # JSON extraction failed — treat raw output as text with unknown quality
+        logger.warning("adapt_item: could not parse JSON response; using raw output with score 5")
+        return raw, 5
+
+
+@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=4, max=60))
+def compose_digest(items: list[dict]) -> str:
+    items_text = "\n\n---\n\n".join(
+        f"Source: {item['source_name']}\nURL: {item.get('source_url', 'N/A')}\n{item['adapted_text']}"
+        for item in items
+    )
+    today = date.today().isoformat()
+    return _call_claude(DIGEST_PROMPT.format(today=today, items=items_text))
+
+
+@retry(stop=stop_after_attempt(2), wait=wait_exponential(multiplier=1, min=2, max=10))
+def rank_items_for_telegram(items: list[dict], max_items: int, last_sent_source: str = "") -> list[int]:
+    if not items or max_items <= 0:
+        return []
+
+    serialized = []
+    for item in items:
+        text = (item.get("adapted_text") or "").replace("\n", " ").strip()
+        serialized.append(
+            "\n".join([
+                f"ID: {item['id']}",
+                f"Source: {item.get('source_name', '')}",
+                f"Title: {item.get('title', '')}",
+                f"URL: {item.get('source_url', item.get('url', ''))}",
+                f"Text: {text[:350]}",
+            ])
+        )
+    prompt = RANK_TELEGRAM_PROMPT.format(
+        today=date.today().isoformat(),
+        max_items=max_items,
+        last_sent_source=last_sent_source or "none",
+        items="\n\n---\n\n".join(serialized),
+    )
+    raw = _call_claude(prompt).strip()
+
+    parsed = None
+    try:
+        parsed = json.loads(raw)
+    except Exception:
+        match = re.search(r"\[[^\]]*\]", raw, flags=re.DOTALL)
+        if match:
+            parsed = json.loads(match.group(0))
+
+    if not isinstance(parsed, list):
+        raise RuntimeError(f"Claude ranking returned invalid payload: {raw[:200]}")
+
+    valid_ids = {int(item["id"]) for item in items}
+    ranked_ids: list[int] = []
+    for value in parsed:
+        try:
+            item_id = int(value)
+        except Exception:
+            continue
+        if item_id in valid_ids and item_id not in ranked_ids:
+            ranked_ids.append(item_id)
+    return ranked_ids
+
+
+@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=30))
+def translate_telegram_post_to_russian(text: str) -> str:
+    if not (text or "").strip():
+        return ""
+    prompt = TRANSLATE_TELEGRAM_TO_RU_PROMPT.format(text=text.strip())
+    return _call_claude(prompt)
+
+
+def process_raw_item(raw_item: dict) -> ProcessedItem:
+    adapted_text, quality_score = adapt_item(
+        source_name=raw_item["source_name"],
+        title=raw_item.get("title") or "",
+        body=raw_item.get("body") or "",
+        url=raw_item.get("url") or "",
+    )
+    return ProcessedItem(
+        id=None,
+        raw_item_id=raw_item["id"],
+        adapted_text=adapted_text,
+        source_url=raw_item.get("url"),
+        processed_at=datetime.now(timezone.utc),
+        status="ready",
+        quality_score=quality_score,
+    )
