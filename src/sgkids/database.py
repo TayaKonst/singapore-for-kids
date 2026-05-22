@@ -14,6 +14,16 @@ def get_db() -> sqlite_utils.Database:
 
 
 def _ensure_schema(db: sqlite_utils.Database):
+    if "digest_drafts" not in db.table_names():
+        db["digest_drafts"].create({
+            "id": int,
+            "title": str,
+            "body": str,
+            "item_ids": str,  # JSON array
+            "created_at": str,
+            "status": str,    # approved | published
+        }, pk="id", not_null={"title", "body", "item_ids", "created_at", "status"})
+
     if "raw_items" not in db.table_names():
         db["raw_items"].create({
             "id": int,
@@ -128,35 +138,13 @@ def get_ready_processed_items_with_source(db: sqlite_utils.Database, limit: int 
            JOIN raw_items ri ON pi.raw_item_id = ri.id
            WHERE pi.status = 'ready'
              AND ri.scraped_at >= datetime('now', ?)
-             AND (pi.quality_score IS NULL OR pi.quality_score >= ?)
-           ORDER BY pi.processed_at DESC
+           ORDER BY COALESCE(pi.quality_score, 0) DESC, pi.processed_at DESC
            LIMIT ?""",
-        [f"-{freshness_hours} hours", threshold, limit],
+        [f"-{freshness_hours} hours", limit],
     ).fetchall()
     conn.row_factory = None
     return [dict(row) for row in rows]
 
-
-def get_lower_quality_ready_items(db: sqlite_utils.Database, limit: int = 10) -> list[dict]:
-    """Return ready items below the quality threshold — candidates for a roundup post."""
-    conn = db.conn
-    conn.row_factory = sqlite3.Row
-    freshness_hours = settings.item_freshness_hours
-    threshold = settings.quality_score_threshold
-    rows = conn.execute(
-        """SELECT pi.*, ri.source_name, ri.title, ri.published_at
-           FROM processed_items pi
-           JOIN raw_items ri ON pi.raw_item_id = ri.id
-           WHERE pi.status = 'ready'
-             AND ri.scraped_at >= datetime('now', ?)
-             AND pi.quality_score IS NOT NULL
-             AND pi.quality_score < ?
-           ORDER BY pi.quality_score DESC, pi.processed_at DESC
-           LIMIT ?""",
-        [f"-{freshness_hours} hours", threshold, limit],
-    ).fetchall()
-    conn.row_factory = None
-    return [dict(row) for row in rows]
 
 
 def expire_stale_items(db: sqlite_utils.Database):
@@ -264,3 +252,28 @@ def mark_digest_sent(db: sqlite_utils.Database, item_ids: list[int]):
         db["processed_items"].update(item_id, {
             "digest_sent_at": datetime.utcnow().isoformat(),
         })
+
+
+def save_digest_draft(db: sqlite_utils.Database, title: str, body: str, item_ids: list[int]) -> int:
+    import json
+    return db["digest_drafts"].insert({
+        "title": title,
+        "body": body,
+        "item_ids": json.dumps(item_ids),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "status": "approved",
+    }).last_pk
+
+
+def get_approved_digest(db: sqlite_utils.Database) -> Optional[dict]:
+    conn = db.conn
+    conn.row_factory = sqlite3.Row
+    row = conn.execute(
+        "SELECT * FROM digest_drafts WHERE status = 'approved' ORDER BY created_at ASC LIMIT 1"
+    ).fetchone()
+    conn.row_factory = None
+    return dict(row) if row else None
+
+
+def mark_digest_draft_published(db: sqlite_utils.Database, draft_id: int):
+    db["digest_drafts"].update(draft_id, {"status": "published"})

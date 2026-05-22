@@ -1,6 +1,5 @@
 import logging
 import asyncio
-import random
 from collections import deque
 from datetime import datetime, timedelta, timezone
 import re
@@ -12,7 +11,6 @@ from sgkids.config import settings
 from sgkids.database import (
     get_db,
     get_ready_processed_items_with_source,
-    get_lower_quality_ready_items,
     count_telegram_sent_between,
     get_last_telegram_sent_source,
     mark_telegram_sent,
@@ -156,6 +154,15 @@ def _safe_item_url(item: dict) -> str:
     return url.replace("(", "%28").replace(")", "%29").replace(" ", "%20")
 
 
+def _has_sufficient_content(item: dict) -> bool:
+    """Return False if adapted_text is too minimal to publish (just a title, no description)."""
+    text = (item.get("adapted_text") or "").strip()
+    if not text:
+        return False
+    non_empty_lines = [l for l in text.splitlines() if l.strip()]
+    return len(non_empty_lines) >= 3 and len(text) >= 150
+
+
 def _format_single_event_post(item: dict) -> str:
     # Claude's adapted_text already contains the full formatted post including
     # bold title, body, and URL. If no link was included, append the source URL.
@@ -229,56 +236,6 @@ async def _alert_admin(bot: Bot, message: str):
         pass
 
 
-_WEEKLY_THEMES = {
-    0: "Museum Monday",
-    1: "Try Something New",
-    2: "Midweek Move",
-    3: "Learning Thursday",
-    4: "This Weekend",
-    5: None,
-    6: None,
-}
-
-
-def _load_random_evergreen_tip() -> str | None:
-    try:
-        path = settings.evergreen_tips_path
-        if not path.exists():
-            return None
-        lines = [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-        return random.choice(lines) if lines else None
-    except Exception as e:
-        logger.warning(f"Could not load evergreen tip: {e}")
-        return None
-
-
-_ROUNDUP_INTROS = [
-    "Singapore has more going on this week than you might expect. A few events that didn't make the main feed but are still worth knowing about:",
-    "Beyond the headline events, there's a quieter but interesting layer of things happening around the city this week:",
-    "Not every good thing announces itself loudly. Here are a few more events worth putting on your radar:",
-    "A handful of other things happening in Singapore this week that caught our eye:",
-    "The city's cultural calendar is fuller than it looks. A few more events worth considering:",
-]
-
-def _format_roundup_post(items: list[dict]) -> str:
-    """Format lower-quality items as a roundup with an intro and one entry per event."""
-    intro = random.choice(_ROUNDUP_INTROS)
-    lines = [intro + "\n"]
-    for item in items:
-        title = (item.get("title") or "").strip()
-        url = _safe_item_url(item)
-        desc = _extract_description(item.get("adapted_text") or "")
-        if not desc:
-            desc = title
-        if desc and desc[-1] not in ".!?":
-            desc += "."
-
-        safe_title = _escape_markdown_text(title)
-        if url:
-            lines.append(f"*[{safe_title}]({url})*\n{desc}")
-        else:
-            lines.append(f"*{safe_title}*\n{desc}")
-    return "\n\n".join(lines)
 
 
 def _format_weekend_digest_post(items: list[dict]) -> str:
@@ -337,15 +294,6 @@ async def publish_posts(dry_run: bool = False) -> int:
     run_limit = min(settings.max_telegram_posts_per_run, remaining_today)
     ready_pool = get_ready_processed_items_with_source(db, limit=max(50, run_limit * 10))
     if not ready_pool:
-        tip = _load_random_evergreen_tip()
-        if tip:
-            logger.info("No ready items — posting evergreen tip")
-            if dry_run:
-                print(f"\n--- DRY RUN: Evergreen tip ---\n{tip}\n")
-                return 1
-            bot = Bot(token=settings.telegram_bot_token)
-            await _send_message(bot, tip, settings.telegram_channel_id)
-            return 1
         logger.info("No ready items to publish to Telegram")
         return 0
 
@@ -364,6 +312,11 @@ async def publish_posts(dry_run: bool = False) -> int:
                 bot_temp = Bot(token=settings.telegram_bot_token)
                 await _send_message(bot_temp, weekend_text, settings.telegram_channel_id)
                 logger.info("Published 'This Weekend' digest post")
+
+    ready_pool = [item for item in ready_pool if _has_sufficient_content(item)]
+    if not ready_pool:
+        logger.info("No items with sufficient content to publish to Telegram")
+        return 0
 
     last_sent_source = get_last_telegram_sent_source(db)
     candidate_pool = ready_pool[: max(1, settings.telegram_ai_ranking_pool_size)]
@@ -445,28 +398,6 @@ async def publish_posts(dry_run: bool = False) -> int:
             await _alert_admin(bot, f"Failed to publish items {[item['id'] for item in items]}")
 
     reported_sent_today = sent_today if dry_run else sent_today + posted_items
-
-    # Roundup post: gather lower-quality items into a single digest if ≥ 2 are waiting
-    roundup_items = get_lower_quality_ready_items(db, limit=8)
-    if len(roundup_items) >= 2 and (reported_sent_today < settings.telegram_daily_post_limit):
-        roundup_text = _format_roundup_post(roundup_items)
-        if dry_run:
-            print(f"\n--- DRY RUN: Roundup post ---\n{roundup_text}\n")
-        else:
-            roundup_bot = Bot(token=settings.telegram_bot_token)
-            roundup_ok = await _send_message(roundup_bot, roundup_text, settings.telegram_channel_id)
-            if roundup_ok:
-                for item in roundup_items:
-                    mark_telegram_sent(db, item["id"])
-                reported_sent_today += 1
-                sent_posts += 1
-                logger.info("Published roundup post covering %s lower-quality items", len(roundup_items))
-                if ru_channel_id:
-                    try:
-                        ru_roundup = translate_telegram_post_to_russian(roundup_text)
-                        await _send_message(roundup_bot, ru_roundup, ru_channel_id)
-                    except Exception as e:
-                        logger.error(f"Failed to translate/send roundup to RU channel: {e}")
 
     logger.info(
         "Published %s post(s) covering %s item(s) (sent_today=%s, daily_limit=%s)",

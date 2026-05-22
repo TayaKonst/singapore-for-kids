@@ -34,14 +34,19 @@ Rules:
 - The subheadings "Why is it worth attending?" and "Who will be interested?" must always appear, wrapped in single asterisks.
 - For the link: use [Source Name]({url}) where Source Name is the name of the source (e.g. "Esplanade", "NParks", "Little Day Out"). Always include this link on its own line at the end.
 
-After writing the post, rate this event 1–10 for cultural and artistic value for children. Judge by content, not venue — a small theatre company can score higher than a big venue with a commercial show.
+After writing the post, rate this event 1–10 for its value to families with children aged 4–14 in Singapore.
 
-Scoring guide:
-- 9–10: Live performance (theatre, music, dance) featuring a culturally significant or internationally recognised artist, ensemble, or company. Ballet by a professional company. Genuinely rare or once-in-a-season experience.
-- 7–8: Live performance by a promising or locally respected artist. Book reading or literary event with a notable author. Exhibition with strong artistic or cultural merit that invites genuine engagement.
-- 5–6: Workshop where children create art themselves (painting, sculpture, printmaking, craft with artistic intent). Educational exhibition. Performance by emerging or student artists.
+FIRST, check family relevance:
+- If the event is a rock, pop, or metal concert; a nightlife event; an adult comedy show; or a contemporary music gig not suitable for children — score it 1–2 regardless of artistic merit.
+- Classical music concerts, orchestral and chamber performances, ballet, and opera are considered suitable for children and may score higher.
+- Traditional cultural performances at major venues (Esplanade, Victoria Concert Hall, national museums) may score higher. If held at a bar/club or clearly for a niche adult community only, score 1–2.
+
+Scoring guide (only for family-relevant events):
+- 9–10: Live children's theatre, family-targeted dance or music performance, ballet specifically for families or children, hands-on nature/science programme at a reputable venue.
+- 7–8: Live performance by a known artist or company that is clearly suitable and engaging for children. Book reading or literary event aimed at kids. Exhibition with strong artistic merit explicitly welcoming families.
+- 5–6: Workshop where children create art themselves (painting, sculpture, printmaking, craft with artistic intent). Educational exhibition. Performance by student or youth ensembles.
 - 3–4: Board game meetup, recreational class, general science or cooking workshop. Recurring drop-in activity.
-- 1–2: Mall-based event, commercial IP show (Disney, cartoon characters), play area promotion, food event, or anything primarily promotional in nature. Generic listicle or evergreen guide.
+- 1–2: Adult concert, adult theatre, adult cultural performance not intended for children. Mall-based event, commercial IP show (Disney, cartoon characters), play area promotion, food event, or anything primarily promotional in nature. Generic listicle or evergreen guide. Generic promotion of a universally known Singapore landmark (Botanic Gardens, Gardens by the Bay, East Coast Park, Sentosa, etc.) with no specific event, new exhibition, or new opening — e.g. "it's free and open all day" is not a reason to post.
 
 Return your response as JSON ONLY, no other text:
 {{
@@ -87,17 +92,18 @@ Items to select from:
 Write the newsletter now:"""
 
 
-RELEVANCE_PROMPT = """You are filtering content for a Singapore family activities Telegram channel aimed at expat parents.
+RELEVANCE_PROMPT = """You are filtering content for a Singapore family activities Telegram channel aimed at expat parents with children aged 4–14.
 
 Today's date is {today}.
 
 Reply with only YES or NO.
 
 Answer YES only if ALL of the following are true:
-1. The content is about a specific event, activity, show, workshop, exhibition, new venue, or programme in Singapore — NOT a generic "best of" guide, evergreen listicle, school/academic article, or standalone restaurant review.
+1. The content is about a specific event, activity, show, workshop, exhibition, new venue, or programme in Singapore — NOT a generic "best of" guide, evergreen listicle, school/academic article, or standalone restaurant review. A post saying a well-known landmark (Botanic Gardens, Gardens by the Bay, East Coast Park, Sentosa, etc.) "is free" or "is open" with no specific event or new reason to visit is NOT specific enough — answer NO.
 2. The content has a clear Singapore connection — reject generic parenting advice applicable anywhere.
 3. The event or activity has NOT already passed — if specific dates are mentioned and they are all before {today}, answer NO.
 4. The content is NOT about: PSLE, tuition, school admissions, exam preparation, or academic topics.
+5. The event is suitable for or of genuine interest to families with children aged 4–14. Answer NO for: rock, pop, or metal concerts; nightlife events; adult comedy shows; adult-targeted contemporary music gigs. Answer YES for: classical music concerts and orchestral/chamber performances (culturally enriching for children regardless of age labelling), ballet, opera, children's theatre, family exhibitions, kids workshops, nature/outdoor events. For traditional cultural performances (folk music, traditional dance): answer YES if held at a major cultural venue (Esplanade, Victoria Concert Hall, national museums), NO if held at a bar, club, or clearly marketed to a specific adult community only.
 
 If no dates are mentioned, assume the content is current and answer YES.
 
@@ -110,9 +116,13 @@ RANK_TELEGRAM_PROMPT = """You are ranking candidate Telegram posts for a Singapo
 Today's date is {today}.
 Last published source: {last_sent_source}
 
-Select the {max_items} most relevant items for immediate publication. The editorial goal is culturally rewarding events that develop thoughtful, cultured children. Rank by:
-1. Event type (highest to lowest): live performance by a known cultural artist or company → live performance by emerging artists → book readings / literary events → ballet → exhibitions with artistic merit → workshops where children make art themselves → board game meetups → recreational drop-in activities
-2. Artist/performer distinction: if performers are named and culturally significant, rank higher — a lesser-known venue with a remarkable artist beats a prestigious venue with a generic programme
+Select the {max_items} most relevant items for immediate publication. The editorial goal is events that families with children aged 4–14 would genuinely attend and enjoy.
+
+IMPORTANT: Do NOT select adult concerts, adult theatre productions, professional recitals or performances not designed for family audiences, or any event where children would not typically be present. Skip these entirely, even if they are culturally prestigious.
+
+Rank family-appropriate events by:
+1. Event type (highest to lowest): children's theatre or family-targeted live performance → hands-on workshops for kids → family-friendly exhibitions with engagement → nature/outdoor programmes → educational experiences → recreational drop-in activities
+2. Specificity: a concrete event with date/time/location ranks higher than a general guide or listicle
 3. Time relevance: events happening soon rank higher; avoid stale or far-future items
 4. Source diversity: if an item from a different source is roughly comparable in quality, prefer it over another item from "{last_sent_source}" — but do NOT sacrifice quality for diversity.
 
