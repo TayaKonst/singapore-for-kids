@@ -300,7 +300,7 @@ def rank_items_for_telegram(items: list[dict], max_items: int, last_sent_source:
             parsed = json.loads(match.group(0))
 
     if not isinstance(parsed, list):
-        raise RuntimeError(f"OpenRouter ranking returned invalid payload: {raw[:200]}")
+        raise RuntimeError(f"Claude CLI ranking returned invalid payload: {raw[:200]}")
 
     valid_ids = {int(item["id"]) for item in items}
     ranked_ids: list[int] = []
@@ -324,7 +324,7 @@ def translate_telegram_post_to_russian(text: str) -> str:
             return result
         logger.warning("translate: response was empty or unchanged")
     except Exception as e:
-        logger.error(f"translate: all OpenRouter models failed: {e}")
+        logger.error(f"translate: Claude CLI call failed: {e}")
     raise RuntimeError("translate: all attempts failed")
 
 
