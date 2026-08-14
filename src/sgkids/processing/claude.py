@@ -2,7 +2,11 @@ import logging
 import json
 import os
 import re
+import shlex
 import subprocess
+import tempfile
+import time
+import uuid
 from datetime import date, datetime, timezone
 from tenacity import retry, stop_after_attempt, wait_exponential
 from sgkids.models import ProcessedItem
@@ -149,6 +153,75 @@ Post to translate:
 Return only the translated post."""
 
 
+_CLAUDE_TIMEOUT = 180  # seconds to wait for the Claude CLI to finish
+
+
+def _call_claude(prompt: str) -> str:
+    """Call the Claude Code CLI (subscription auth) via a detached tmux session.
+
+    Running inside tmux gives the CLI its own pseudo-terminal, which keeps it
+    reliable under cron on a headless server. The prompt is written to a temp
+    file that ``claude --print`` reads from stdin; stdout (merged with stderr)
+    and the exit code are captured to files we read once the session ends.
+    No Anthropic API key is used — billing goes through the logged-in Claude
+    subscription.
+    """
+    session = f"sgkids_{uuid.uuid4().hex[:8]}"
+    env = os.environ.copy()
+    env.pop("CLAUDECODE", None)  # allow nested invocation from a Claude Code session
+
+    with tempfile.TemporaryDirectory(prefix="sgkids_claude_") as tmpdir:
+        prompt_file = os.path.join(tmpdir, "prompt.txt")
+        out_file = os.path.join(tmpdir, "out.txt")
+        rc_file = os.path.join(tmpdir, "rc.txt")
+        with open(prompt_file, "w") as f:
+            f.write(prompt)
+
+        inner = (
+            f"claude --print < {shlex.quote(prompt_file)} "
+            f"> {shlex.quote(out_file)} 2>&1; "
+            f"echo $? > {shlex.quote(rc_file)}"
+        )
+        try:
+            subprocess.run(
+                ["tmux", "new-session", "-d", "-s", session, inner],
+                check=True,
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+        except subprocess.CalledProcessError as e:
+            raise RuntimeError(f"failed to start tmux session: {e.stderr.strip()}")
+
+        deadline = time.monotonic() + _CLAUDE_TIMEOUT
+        while time.monotonic() < deadline:
+            alive = subprocess.run(
+                ["tmux", "has-session", "-t", session],
+                capture_output=True,
+            ).returncode == 0
+            if not alive:
+                break
+            time.sleep(1.0)
+        else:
+            subprocess.run(["tmux", "kill-session", "-t", session], capture_output=True)
+            raise RuntimeError(f"claude CLI via tmux timed out after {_CLAUDE_TIMEOUT}s")
+
+        try:
+            with open(rc_file) as f:
+                rc = f.read().strip()
+        except FileNotFoundError:
+            rc = ""
+        try:
+            with open(out_file) as f:
+                output = f.read().strip()
+        except FileNotFoundError:
+            output = ""
+
+        if rc != "0":
+            raise RuntimeError(f"claude CLI error (exit {rc or '?'}): {output[:500]}")
+        return output
+
+
 def is_relevant(title: str, body: str) -> bool:
     today = date.today().isoformat()
     prompt = RELEVANCE_PROMPT.format(today=today, title=title or "", body=body[:500])
@@ -158,22 +231,6 @@ def is_relevant(title: str, body: str) -> bool:
     except Exception as e:
         logger.warning(f"Relevance check failed, defaulting to False: {e}")
         return False
-
-
-def _call_claude(prompt: str) -> str:
-    """Call the Claude Code CLI in non-interactive mode."""
-    env = os.environ.copy()
-    env.pop("CLAUDECODE", None)  # allow nested invocation when called from Claude Code session
-    result = subprocess.run(
-        ["claude", "--print", prompt],
-        capture_output=True,
-        text=True,
-        timeout=120,
-        env=env,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(f"claude CLI error (exit {result.returncode}): {result.stderr.strip()}")
-    return result.stdout.strip()
 
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=4, max=60))
@@ -195,7 +252,6 @@ def adapt_item(source_name: str, title: str, body: str, url: str) -> tuple[str, 
         if match:
             adapted = match.group(1).replace('\\"', '"').replace('\\n', '\n')
             return adapted, int(match.group(2))
-        # JSON extraction failed — treat raw output as text with unknown quality
         logger.warning("adapt_item: could not parse JSON response; using raw output with score 5")
         return raw, 5
 
@@ -244,7 +300,7 @@ def rank_items_for_telegram(items: list[dict], max_items: int, last_sent_source:
             parsed = json.loads(match.group(0))
 
     if not isinstance(parsed, list):
-        raise RuntimeError(f"Claude ranking returned invalid payload: {raw[:200]}")
+        raise RuntimeError(f"Claude CLI ranking returned invalid payload: {raw[:200]}")
 
     valid_ids = {int(item["id"]) for item in items}
     ranked_ids: list[int] = []
@@ -258,12 +314,18 @@ def rank_items_for_telegram(items: list[dict], max_items: int, last_sent_source:
     return ranked_ids
 
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=30))
 def translate_telegram_post_to_russian(text: str) -> str:
     if not (text or "").strip():
         return ""
     prompt = TRANSLATE_TELEGRAM_TO_RU_PROMPT.format(text=text.strip())
-    return _call_claude(prompt)
+    try:
+        result = _call_claude(prompt)
+        if result and result != text.strip():
+            return result
+        logger.warning("translate: response was empty or unchanged")
+    except Exception as e:
+        logger.error(f"translate: Claude CLI call failed: {e}")
+    raise RuntimeError("translate: all attempts failed")
 
 
 def process_raw_item(raw_item: dict) -> ProcessedItem:
