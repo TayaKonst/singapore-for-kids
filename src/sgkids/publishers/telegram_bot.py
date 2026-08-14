@@ -272,8 +272,8 @@ def _is_quiet_hours() -> bool:
     return start <= hour < end
 
 
-async def publish_posts(dry_run: bool = False) -> int:
-    if _is_quiet_hours():
+async def publish_posts(dry_run: bool = False, force: bool = False) -> int:
+    if _is_quiet_hours() and not force:
         logger.info("Quiet hours active (%s–%s %s) — skipping Telegram publish",
                     settings.telegram_quiet_hour_start, settings.telegram_quiet_hour_end,
                     settings.telegram_day_timezone)
@@ -409,5 +409,5 @@ async def publish_posts(dry_run: bool = False) -> int:
     return sent_posts
 
 
-def run(dry_run: bool = False) -> int:
-    return asyncio.run(publish_posts(dry_run=dry_run))
+def run(dry_run: bool = False, force: bool = False) -> int:
+    return asyncio.run(publish_posts(dry_run=dry_run, force=force))
