@@ -155,9 +155,17 @@ def _safe_item_url(item: dict) -> str:
 
 
 def _has_sufficient_content(item: dict) -> bool:
-    """Return False if adapted_text is too minimal to publish (just a title, no description)."""
+    """Return False if the item is too minimal to publish.
+
+    Requires (a) a real source link and (b) a proper description. Meetup-style
+    posts scraped without a URL (e.g. walking-group announcements) have no link
+    a reader can follow, so we never publish them.
+    """
     text = (item.get("adapted_text") or "").strip()
     if not text:
+        return False
+    has_link = bool(_safe_item_url(item)) or bool(re.search(r"\[.+?\]\(https?://", text))
+    if not has_link:
         return False
     non_empty_lines = [l for l in text.splitlines() if l.strip()]
     return len(non_empty_lines) >= 3 and len(text) >= 150
@@ -234,6 +242,17 @@ async def _alert_admin(bot: Bot, message: str):
         await bot.send_message(chat_id=settings.telegram_admin_chat_id, text=f"[sgkids alert] {message}")
     except Exception:
         pass
+
+
+def alert_admin_sync(message: str) -> None:
+    """Fire-and-forget admin alert from synchronous jobs (e.g. process)."""
+    if not settings.telegram_admin_chat_id:
+        return
+    try:
+        bot = Bot(token=settings.telegram_bot_token)
+        asyncio.run(_alert_admin(bot, message))
+    except Exception as e:
+        logger.error(f"Failed to send admin alert: {e}")
 
 
 

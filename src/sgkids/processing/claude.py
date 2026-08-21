@@ -13,6 +13,18 @@ from sgkids.models import ProcessedItem
 
 logger = logging.getLogger(__name__)
 
+
+class ClaudeAuthError(RuntimeError):
+    """Raised when the Claude CLI fails due to expired/revoked/absent auth."""
+
+
+_AUTH_ERROR_MARKERS = ("authenticate", "revoked", "expired", "not logged in", "401")
+
+
+def _is_auth_error(message: str) -> bool:
+    low = (message or "").lower()
+    return any(marker in low for marker in _AUTH_ERROR_MARKERS)
+
 SINGLE_ITEM_PROMPT = """You are a content writer for a Singapore family activities Telegram channel. Your readers are expat families with children aged 4–12 looking for quality things to do.
 
 Write a Telegram post in this exact format:
@@ -108,6 +120,12 @@ Answer YES only if ALL of the following are true:
 3. The event or activity has NOT already passed — if specific dates are mentioned and they are all before {today}, answer NO.
 4. The content is NOT about: PSLE, tuition, school admissions, exam preparation, or academic topics.
 5. The event is suitable for or of genuine interest to families with children aged 4–14. Answer NO for: rock, pop, or metal concerts; nightlife events; adult comedy shows; adult-targeted contemporary music gigs. Answer YES for: classical music concerts and orchestral/chamber performances (culturally enriching for children regardless of age labelling), ballet, opera, children's theatre, family exhibitions, kids workshops, nature/outdoor events. For traditional cultural performances (folk music, traditional dance): answer YES if held at a major cultural venue (Esplanade, Victoria Concert Hall, national museums), NO if held at a bar, club, or clearly marketed to a specific adult community only.
+6. The content is genuinely CULTURAL, EDUCATIONAL, NATURE, or SPORTS enrichment — something that broadens a child's horizons. Answer NO if it is primarily commercial, promotional, or lifestyle content, even when technically an "event". In particular, answer NO for:
+   - Commercial pop-culture / anime / gaming / character tie-ins and merchandise exhibitions (e.g. Pokémon, Demon Slayer, The Apothecary Diaries, Disney, Baby Shark, Bellygom).
+   - Food, dining, or drink events; restaurant openings; high-teas; "kids eat free"; regional food-and-retail showcases or fairs (e.g. "Experience Sabah").
+   - Shopping, retail, mall, or marketplace events; deals, vouchers, and promo roundups.
+   - Commercial class/studio directories and franchise workshop chains.
+   Prefer museums, science/art centres, heritage sites, festivals, performing arts, libraries/literacy, nature and outdoor programmes, and horizon-broadening sports.
 
 If no dates are mentioned, assume the content is current and answer YES.
 
@@ -218,7 +236,10 @@ def _call_claude(prompt: str) -> str:
             output = ""
 
         if rc != "0":
-            raise RuntimeError(f"claude CLI error (exit {rc or '?'}): {output[:500]}")
+            msg = f"claude CLI error (exit {rc or '?'}): {output[:500]}"
+            if _is_auth_error(output):
+                raise ClaudeAuthError(msg)
+            raise RuntimeError(msg)
         return output
 
 
@@ -228,6 +249,11 @@ def is_relevant(title: str, body: str) -> bool:
     try:
         result = _call_claude(prompt)
         return result.strip().upper().startswith("YES")
+    except ClaudeAuthError:
+        # Auth outage is not a relevance verdict — re-raise so the caller marks
+        # the item 'failed' (retried once auth returns) instead of burying it as
+        # 'skipped', which would permanently drop good content.
+        raise
     except Exception as e:
         logger.warning(f"Relevance check failed, defaulting to False: {e}")
         return False
