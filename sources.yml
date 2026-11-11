@@ -28,9 +28,6 @@ sources:
     - name: "Art Journey SG"
       url: "https://artjourney.sg/feed/"
       fetch_full_article: true
-    - name: "Esplanade"
-      url: "https://www.esplanade.com/feed/"
-      fetch_full_article: true
     - name: "KidsFest SG"
       url: "https://www.kidsfest.com.sg/feed/"
       fetch_full_article: true
