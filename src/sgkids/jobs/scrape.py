@@ -90,7 +90,7 @@ def run():
 
     # Esplanade
     try:
-        scraper = EsplanadeScraper()
+        scraper = EsplanadeScraper(is_known=lambda url_hash: url_hash_exists(db, url_hash))
         items = scraper.scrape()
         for item in items:
             if url_hash_exists(db, item.url_hash):
