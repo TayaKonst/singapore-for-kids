@@ -15,6 +15,13 @@ class Settings(BaseSettings):
     substack_email: str = ""
     substack_password: str = ""
     substack_publication_url: str = ""
+    # Optional browser cookies ("substack.sid=...; ...") — avoids captcha on password login.
+    substack_cookies: str = ""
+    # Compose + publish the digest automatically when no manually approved draft exists.
+    substack_auto_publish: bool = True
+    # Separate bot (e.g. @taycheckbot) that DMs the owner links to published posts.
+    notify_bot_token: str = ""
+    notify_chat_id: str = ""  # defaults to TELEGRAM_ADMIN_CHAT_ID when empty
     eventbrite_api_key: str = ""
     meetup_api_key: str = ""
     instagram_access_token: str = ""

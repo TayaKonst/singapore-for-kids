@@ -326,13 +326,15 @@ sources:
   eventbrite:
     org_ids: []  # add real org IDs here when found
 
+  # Meetup disabled (2026-12-08): posts were mostly adult/social meetups and
+  # often had no usable link. Restore the keywords below to re-enable.
   meetup:
-    keywords:
-      - "kids activities singapore"
-      - "family activities singapore"
-      - "parent child workshops singapore"
-      - "kids art class singapore"
-      - "science workshop kids singapore"
+    keywords: []
+    # - "kids activities singapore"
+    # - "family activities singapore"
+    # - "parent child workshops singapore"
+    # - "kids art class singapore"
+    # - "science workshop kids singapore"
 
   # Instagram Business Discovery sources (requires Graph API credentials in .env).
   instagram:

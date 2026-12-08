@@ -24,6 +24,8 @@ URL_ONLY_RE = re.compile(r"^https?://\S+$", flags=re.IGNORECASE)
 INLINE_URL_RE = re.compile(r"https?://\S+", flags=re.IGNORECASE)
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
 MARKDOWN_ESCAPE_RE = re.compile(r"([_*\[\]`])")
+# Labels that start the fact lines of the "hook + facts" post format.
+FACT_LINE_PREFIXES = ("📅", "📍", "👧", "💰")
 
 
 def _day_window_utc() -> tuple[datetime, datetime]:
@@ -143,8 +145,19 @@ def _extract_description(adapted_text: str) -> str:
             continue
         if para.startswith("[") or para.startswith("http"):
             continue
+        if para.startswith(FACT_LINE_PREFIXES):
+            continue  # fact block (date / venue / age / price)
         return para
     return _first_sentence(adapted_text)
+
+
+def _extract_date_line(adapted_text: str) -> str:
+    """Return the '📅 …' fact line from adapted_text, or '' if absent."""
+    for line in (adapted_text or "").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("📅"):
+            return stripped
+    return ""
 
 
 def _safe_item_url(item: dict) -> str:
@@ -201,6 +214,10 @@ def _format_multi_event_post(items: list[dict]) -> str:
             desc = title
         if desc and desc[-1] not in ".!?":
             desc += "."
+
+        date_line = _extract_date_line(item.get("adapted_text") or "")
+        if date_line:
+            desc = f"{desc}\n{date_line}"
 
         safe_title = _escape_markdown_text(title)
         if url:

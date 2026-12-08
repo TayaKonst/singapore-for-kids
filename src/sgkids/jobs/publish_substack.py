@@ -1,17 +1,23 @@
-"""Job: publish a pre-approved Substack digest from the DB.
+"""Job: publish the weekly Substack digest and DM the owner the post link.
 
-The digest must be prepared locally first (where the claude CLI is available):
-    uv run python scripts/prepare_digest.py
-
-This job only reads the approved draft from the DB and publishes it to Substack.
-No Claude CLI required here — safe to run inside Docker.
+If a manually approved draft exists (scripts/prepare_digest.py), it is published.
+Otherwise, when SUBSTACK_AUTO_PUBLISH is on (default), the digest is composed
+with Claude from this week's items and published straight away.
 """
 import asyncio
 import logging
 import argparse
 import json
 from datetime import datetime
-from sgkids.database import get_db, get_approved_digest, mark_digest_sent, mark_digest_draft_published
+from sgkids.database import (
+    get_db,
+    get_approved_digest,
+    get_items_for_digest,
+    mark_digest_sent,
+    mark_digest_draft_published,
+)
+from sgkids.processing.claude import compose_digest
+from sgkids.publishers.notify import notify_owner
 from sgkids.publishers.substack import get_publisher
 from sgkids.config import settings
 
@@ -19,29 +25,53 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 logger = logging.getLogger(__name__)
 
 
+def _auto_digest(db) -> tuple[str, str, list[int]] | None:
+    items = get_items_for_digest(db, days=settings.max_item_age_days)
+    if not items:
+        logger.info("No items for digest this week")
+        return None
+    title = f"Singapore for Kids — Week of {datetime.now().strftime('%d %B %Y')}"
+    logger.info(f"Composing digest from {len(items)} items")
+    body = compose_digest(items)
+    return title, body, [item["id"] for item in items]
+
+
 async def _run_async(dry_run: bool, email_fallback: bool):
     db = get_db()
     draft = get_approved_digest(db)
-    if not draft:
+    if draft:
+        title, body = draft["title"], draft["body"]
+        item_ids = json.loads(draft["item_ids"])
+    elif settings.substack_auto_publish:
+        try:
+            composed = _auto_digest(db)
+        except Exception as e:
+            logger.error(f"Digest composition failed: {e}")
+            if not dry_run:
+                notify_owner(f"Substack: не удалось собрать дайджест — {type(e).__name__}. См. logs/substack.log")
+            return
+        if not composed:
+            return
+        title, body, item_ids = composed
+    else:
         logger.info("No approved digest found — run scripts/prepare_digest.py first")
         return
-
-    title = draft["title"]
-    body = draft["body"]
-    item_ids = json.loads(draft["item_ids"])
 
     if dry_run:
         print(f"\n--- DRY RUN: Digest ---\nTitle: {title}\n\n{body}\n")
         return
 
     publisher = get_publisher(prefer_email=email_fallback)
-    success = publisher.publish(title=title, body=body)
-    if success:
-        mark_digest_draft_published(db, draft["id"])
+    url = publisher.publish(title=title, body=body)
+    if url:
+        if draft:
+            mark_digest_draft_published(db, draft["id"])
         mark_digest_sent(db, item_ids)
-        logger.info(f"Digest published to Substack: {title}")
+        logger.info(f"Digest published to Substack: {title} — {url}")
+        notify_owner(f"Опубликован дайджест в Substack:\n{title}\n{url}")
     else:
         logger.error("Digest publish to Substack failed — check logs")
+        notify_owner(f"Substack: публикация дайджеста «{title}» не удалась. См. logs/substack.log")
 
 
 def main():
