@@ -27,28 +27,43 @@ def _is_auth_error(message: str) -> bool:
 
 SINGLE_ITEM_PROMPT = """You are a content writer for a Singapore family activities Telegram channel. Your readers are expat families with children aged 4–12 looking for quality things to do.
 
-Write a Telegram post in this exact format:
+Write a short Telegram post (50–70 words in total) in this exact format:
 
-*[Rewritten event title — short, punchy, and clear]*
+*[Title]*
 
-[2–3 sentences: what the event is, what the experience is like, and key practical details (date, time, location, age range, price) woven in naturally. Only use facts from the source.]
+[Hook: 1–2 sentences, max 40 words.]
 
-*Why is it worth attending?*
-[1–3 sentences. If the source mentions specific named performers, artists, or instructors AND you have reliable knowledge about them: describe who they are and what they're known for. If it's an exhibition or venue-based event, describe what makes this venue or concept special. Stick to facts — do not guess or invent.]
-
-*Who will be interested?*
-[1–2 sentences describing who this is best suited for — age group, interests, type of family outing.]
+📅 [date and time]
+📍 [venue]
+👧 [age] · 💰 [price]
 
 [Source Name]({url})
 
-Rules:
-- Rewrite the title creatively — make it punchy. Wrap in single asterisks for bold.
-- Warm, friendly, trusted-curator tone — like tipping off a friend about a hidden gem.
-- Heavy rewrite: reimagine the content, do not copy sentences from the source.
-- No emojis. No hashtags. No transport or parking information.
-- Do NOT invent any facts — only use information from the source.
-- The subheadings "Why is it worth attending?" and "Who will be interested?" must always appear, wrapped in single asterisks.
-- For the link: use [Source Name]({url}) where Source Name is the name of the source (e.g. "Esplanade", "NParks", "Little Day Out"). Always include this link on its own line at the end.
+How to write each part:
+- Title: max 8 words, wrapped in single asterisks. Say concretely what it is and what makes it unusual. No clickbait, no questions, no exclamation marks.
+- Hook: open with the single most specific, distinctive detail from the source (the named company or artist, what exactly kids will do, "first time in Singapore", etc.), then say what a child gets out of it. If you have reliable knowledge about a named performer, artist or venue, you may weave in one short fact about them. Do not restate date/venue/price here — they go in the fact lines.
+- Fact lines: use only facts present in the source. If a fact is missing, drop it — remove the whole line, or the half of the 👧/💰 line that is unknown. Never write "TBC", "check website" or guesses. Short formats: "Sat 14 Jun, 10am–12pm", "Free", "$15/child", "4+", "6–12".
+- Link: [Source Name]({url}) on its own line at the end, where Source Name is the name of the source (e.g. "Esplanade", "NParks", "Little Day Out").
+
+Style rules:
+- Warm, plain, confident — like a parent tipping off a friend. Active voice, concrete nouns, short sentences.
+- Heavy rewrite: do not copy sentences from the source.
+- Banned phrases: "join us", "perfect for all ages", "curious ears", "hidden gem", "unforgettable", "don't miss", "must-see", "journey", "immerse", "delight", "exploration", "something for everyone".
+- The only emojis allowed are the four fact-line labels (📅 📍 👧 💰). No other emojis, no hashtags, no transport or parking information.
+- Do NOT invent any facts.
+
+Example.
+Weak: "Join us on 1 June 2026 at the Esplanade Concourse for a free musical journey that blends the intricate patterns of Carnatic music with the soulful harmonies of jazz, perfect for curious ears of all ages."
+Strong:
+*Carnatic rhythms meet jazz at Esplanade*
+
+South Indian drum patterns trade solos with a jazz trio — a live lesson in how two musical traditions talk to each other, easy to follow even for kids new to both styles.
+
+📅 Sun 1 Jun, 7:30pm
+📍 Esplanade Concourse
+💰 Free
+
+[Esplanade](https://www.esplanade.com/...)
 
 After writing the post, rate this event 1–10 for its value to families with children aged 4–14 in Singapore.
 
@@ -78,25 +93,36 @@ Source name: {source_name}"""
 
 DIGEST_PROMPT = """You are the editor of "Singapore for Kids", a newsletter for expat families in Singapore.
 
-Today is {today}. Write a short, warm newsletter (3–5 minute read) with this exact structure:
+Today is {today}. Write a short, warm, easy-to-scan newsletter (2–3 minute read) with this exact structure:
 
 **Editor's Note**
-[2–3 warm, personal sentences. Reference the season, something happening in Singapore this week, or a mood that will resonate with parents. Friendly, like writing to a reader you know. Do not mention specific events here.]
+[1–2 warm, personal sentences. Reference the season, something happening in Singapore this week, or a mood that will resonate with parents. Do not mention specific events here.]
 
 **Featured Event**
-[Pick the single most interesting event from the items below. Write 3–5 compelling sentences: what it is, why it is special, when and where. Include postal address if available in the source. End with a link to the official event page: [Event Name](URL).]
+[Pick the single most interesting event from the items below. Format:
+
+**[Event Name](official event URL)**
+[Hook: 2–3 sentences. Open with the most specific, distinctive detail, then say what a child gets out of it.]
+
+📅 [date and time]
+📍 [venue, with postal address if available]
+👧 [age] · 💰 [price]
+]
 
 **Coming Up Soon**
-[List 4–6 upcoming events as short entries. Each entry: bold event name, 1–2 sentence description, date/location if available, link. Format:
+[4–6 more events as short cards. Format for each:
 
 *[Event Name](URL)*
-[Brief description. Date/location if known.]
+[One-line hook, max 20 words.]
+📅 [date] · 📍 [venue]
 
 ]
 
 Guidelines:
-- Warm, personal tone — more intimate than a Telegram post; like a letter from a trusted friend
-- No emojis, no hashtags
+- Warm, personal tone; plain, concrete language; short sentences
+- Fact lines: only facts from the items. If a fact is unknown, drop it (or the whole line) — never write "TBC" or guess
+- The only emojis allowed are the fact labels 📅 📍 👧 💰. No other emojis, no hashtags
+- Avoid clichés: "join us", "perfect for all ages", "hidden gem", "unforgettable", "don't miss", "must-see", "journey", "immerse"
 - Do NOT invent any facts — only use information from the provided items
 - Include postal addresses where available; do not include Google Maps links
 - Link to official event pages, not aggregator/source article URLs
@@ -163,7 +189,9 @@ Requirements:
 - Keep all Markdown links valid in the form [text](url)
 - Translate link text to Russian, but do not change URLs
 - Keep Telegram group/channel names in their original language — do NOT translate or transliterate them
-- No hashtags, no emojis, no extra commentary
+- Keep existing emojis (📅 📍 👧 💰) and line structure exactly; add no new emojis, no hashtags, no extra commentary
+- Write dates naturally in Russian, e.g. "сб, 14 июня, 10:00–12:00"; "Free" → "бесплатно"; keep age labels like "4+" as is
+- Write lively, short, natural Russian — like a post for parent friends, not a word-for-word translation
 
 Post to translate:
 {text}
